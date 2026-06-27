@@ -1,0 +1,210 @@
+<!DOCTYPE html> 
+<html lang="en"> 
+<head> 
+    <meta charset="UTF-8"> 
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+    <title>SkyAboveCloudsAI</title> 
+    <style> 
+        * { margin: 0; padding: 0; box-sizing: border-box; } 
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #000; display: flex; justify-content: center; align-items: center; } 
+        #canvasContainer { position: relative; width: 100vw; height: 33vw; max-height: 100vh; max-width: 177.78vh; background: #000; overflow: hidden; } 
+        canvas { width: 100%; height: 100%; display: block; } 
+    </style> 
+</head> 
+    
+<body> 
+    <div id="canvasContainer"> 
+        <canvas id="flightCanvas"></canvas> 
+    </div> 
+    <!-- Links directly to your external logic sheet -->
+    
+    <script>
+    
+    <!--  setup -->
+    const canvas = document.getElementById('flightCanvas'); 
+    const ctx = canvas.getContext('2d'); 
+    let time = 0.0, speed = 0.00008, shimOff = 0, txtOff = 0, globalFogAlpha = 0.0;
+    const clouds = [], stars = [], meteors = [];
+    let retroObject = null; 
+
+    function init() { 
+        clouds.length = 0; stars.length = 0; 
+
+        // REVERSED & BROADER MILKY WAY: Flipped slope direction and widened dispersion footprint
+        for(let i = 0; i < 240; i++) { 
+            let rand = Math.random(), starSize, brightnessTier;
+            if (rand > 0.85) { starSize = 2.4 + Math.random() * 2.0; brightnessTier = 1.0; } 
+            else if (rand > 0.50) { starSize = 1.3 + Math.random() * 1.0; brightnessTier = 0.8; } 
+            else { starSize = 0.6 + Math.random() * 0.6; brightnessTier = 0.4; } 
+
+            // Trajectory flipped: Starts at 0.38 on the left and slopes downwards toward the right
+            let rawX = Math.random();
+            let centerLineY = 0.38 - (rawX * 0.3);
+
+            // Broadened footprint: Dispersion width increased from 0.16 to 0.32 for a wider cosmic cluster
+            let dispersionY = (Math.random() - 0.5) * 0.32; 
+
+            let finalY = Math.random() > 0.30 ? centerLineY + dispersionY : Math.random() * 0.51;
+            if(finalY < 0) finalY = 0;
+            if(finalY > 0.51) finalY = 0.51;
+
+            stars.push({ x: rawX, y: finalY, s: starSize, p: Math.random() * 10, tier: brightnessTier, twinkleSpeed: 0.02 + Math.random() * 0.04 }); 
+        } 
+
+        retroObject = {
+            pctX: -0.05, 
+            pctY: 0.05 + Math.random() * 0.12,
+            r: 1.8,
+            speed: 0.0004 
+        };
+
+        const totalClouds = 380;
+        for(let i = 0; i < totalClouds; i++) { 
+            const d = Math.pow(i / totalClouds, 1.2), sizeBonus = d > 0.90 ? 1.25 : 1.0;
+            let boost = (1.0 + (Math.random() * 0.15 * d)) * sizeBonus, r = (5.5 + (d * 30)) * boost, pufs = [];
+
+            const isTowering = (i % 12 === 0 && d > 0.3); 
+            if (isTowering) { r *= 1.4; } 
+
+            const n = isTowering ? 12 + Math.floor(Math.random() * 6) : 5 + Math.floor(Math.random() * 6); 
+            for(let j = 0; j < n; j++) { 
+                if (isTowering) {
+                    pufs.push({ dx: (Math.random() - 0.5) * r * 1.5, dy: -Math.abs(Math.random() - 0.3) * r * 2.8 - (j * (r * 0.18)), r: r * (0.55 + Math.random() * 0.55) });
+                } else {
+                    pufs.push({ dx: (Math.random()-0.5)*r*1.8, dy: -Math.abs(Math.random()-0.5)*r*2.5, r: r*(0.6+Math.random()*0.5) });
+                }
+            } 
+
+            const standardOp = d > 0.90 ? 0.18 + Math.random()*0.10 : 0.25 + (d * 0.55);
+            const continuousOp = isTowering ? Math.min(0.9, standardOp * 1.25) : standardOp;
+
+            clouds.push({ 
+                z: d, pctX: Math.random() * 2.8 - 0.6, pctY: d > 0.90 ? 0.72 + Math.random() * 0.06 : 0.51 + (d * 0.27) + (Math.random() * 0.03 * d), r: r, pufs: pufs, sp: (0.000075 + (d * 0.000825)) * 0.8, op: continuousOp, tower: isTowering
+            }); 
+        } 
+    } 
+    function getAtmosphere(t) { 
+        const cosT = Math.cos(t * Math.PI * 2), sinT = Math.sin(t * Math.PI * 2), day = Math.max(0, cosT), sunset = Math.max(0, sinT)*(1-day), sunrise = Math.max(0, -sinT)*(1-day), night = Math.max(0, -cosT)*(1-sunset)*(1-sunrise); 
+        return { 
+            top: [15*day + 45*sunset + 25*sunrise + 2*night, 35*day + 15*sunset + 30*sunrise + 2*night, 160*day + 95*sunset + 115*sunrise + 10*night], 
+            mid: [90*day + 195*sunset + 140*sunrise + 5*night, 135*day + 50*sunset + 85*sunrise + 8*night, 220*day + 110*sunset + 185*sunrise + 25*night], 
+            hor: [150*day + 255*sunset + 245*sunrise + 10*night, 190*day + 90*sunset + 155*sunrise + 15*night, 240*day + 40*sunset + 95*sunrise + 40*night], 
+            nVal: night, twiVal: Math.max(sunset, sunrise), sunsVal: sunset, sunrVal: sunrise
+        }; 
+    }
+    
+    <!-- render -->
+        
+    function draw() { 
+        const w = canvas.width, h = canvas.height, horY = h * 0.51; 
+        time = (time + speed) % 1.0; shimOff += 0.04; txtOff += 0.09; 
+        const atm = getAtmosphere(time); 
+
+        let g = ctx.createLinearGradient(0, 0, 0, horY); 
+        // FIXED: Fully mapped out array components, [1], and [2] to prevent NaN color parsing errors
+        g.addColorStop(0, `rgb(${Math.round(atm.top[0])},${Math.round(atm.top[1])},${Math.round(atm.top[2])})`); 
+        g.addColorStop(0.65, `rgb(${Math.round(atm.mid[0])},${Math.round(atm.mid[1])},${Math.round(atm.mid[2])})`); 
+        g.addColorStop(1, `rgb(${Math.round(atm.hor[0])},${Math.round(atm.hor[1])},${Math.round(atm.hor[2])})`); 
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); 
+
+        if(atm.nVal > 0.05) { 
+            stars.forEach(s => { 
+                s.p += s.twinkleSpeed; 
+                const alphaFactor = s.tier === 1.0 ? 0.6 + Math.abs(Math.sin(s.p)) * 0.4 : 0.4 + Math.abs(Math.sin(s.p)) * 0.4;
+                ctx.fillStyle = `rgba(255,255,255,${atm.nVal * s.tier * alphaFactor * 1.3})`; 
+                ctx.fillRect(s.x * w, s.y * h, s.s, s.s); 
+            }); 
+
+            if(retroObject) {
+                retroObject.pctX += retroObject.speed;
+                if(retroObject.pctX > 1.05) {
+                    retroObject.pctX = -0.05;
+                    retroObject.pctY = 0.05 + Math.random() * 0.12;
+                }
+                ctx.fillStyle = `rgba(220, 240, 255, ${atm.nVal * 0.95})`;
+                ctx.beginPath();
+                ctx.arc(retroObject.pctX * w, retroObject.pctY * h, retroObject.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            if (Math.random() < 0.012 && meteors.length < 2) { 
+                const isLongTail = Math.random() > 0.5;
+                meteors.push({ 
+                    x: Math.random()*w, y: Math.random()*horY*0.4, 
+                    dx: -6-Math.random()*8, dy: 1.2+Math.random()*2, 
+                    l: isLongTail ? 45 + Math.random()*35 : 15 + Math.random()*15, 
+                    v: 1.0, long: isLongTail 
+                }); 
+            }
+            meteors.forEach((m, i) => {
+                m.x += m.dx; m.y += m.dy; m.v -= 0.025; if (m.v <= 0 || m.x < -150 || m.y > horY) { meteors.splice(i, 1); return; }
+                ctx.strokeStyle = `rgba(240,250,255,${Math.min(1.0, m.v * atm.nVal * 1.6)})`; 
+                ctx.lineWidth = m.long ? 2.0 : 1.8; 
+                ctx.beginPath(); 
+                ctx.moveTo(m.x, m.y); 
+                const tailMultiplier = m.long ? 3.8 : 1.8;
+                ctx.lineTo(m.x - m.dx * tailMultiplier, m.y - m.dy * tailMultiplier); 
+                ctx.stroke();
+            });
+        } 
+
+        const sH = h - horY; 
+        for (let i = 0; i < 45; i++) { 
+            const n = i / 45, rY = horY + n * sH, rH = (sH/45) + 1, b = n * 0.8; 
+            let r = Math.round(atm.hor[0] * (1-b) + atm.mid[0] * b * 0.15), gr = Math.round(atm.hor[1] * (1-b) + atm.mid[1] * b * 0.15), bC = Math.round(atm.hor[2] * (1-b) + atm.mid[2] * b * 0.25); 
+            ctx.fillStyle = `rgb(${r},${gr},${bC})`; ctx.beginPath(); ctx.moveTo(-50, rY + rH); ctx.lineTo(-50, rY); 
+            const stp = w / 24;
+            for(let x = -50; x <= w + 150; x += stp) { const f = (x + txtOff * (0.2 + n * 0.8)) / (12 + n * 70); ctx.lineTo(x, rY + Math.sin(f) * 2.5 * n); } 
+            ctx.lineTo(w + 50, rY + rH); ctx.closePath(); ctx.fill(); 
+            if (Math.random() > 0.25 && Math.sin(rY * 0.3 + shimOff * 2.5) > 0.5) {
+                const glowStrength = 0.35 * n * (1 - atm.nVal); ctx.fillStyle = `rgba(${Math.round(atm.hor[0])}, ${Math.round(atm.hor[1])}, ${Math.round(atm.hor[2])}, ${glowStrength})`; ctx.fillRect(Math.random() * w, rY, (15 + Math.random() * 65) * (0.2 + n * 1.8), 1.5);
+            }
+        } 
+        ctx.strokeStyle = `rgb(${Math.round(atm.hor[0])},${Math.round(atm.hor[1])},${Math.round(atm.hor[2])})`; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(0, horY); ctx.lineTo(w, horY); ctx.stroke(); ctx.globalAlpha = 1.0; 
+
+        clouds.sort((a, b) => a.z - b.z); 
+        clouds.forEach(cl => { 
+            cl.pctX -= cl.sp; 
+            if (cl.pctX < -0.6) { cl.pctX = 2.2; cl.pctY = cl.z > 0.90 ? 0.72 + Math.random() * 0.06 : 0.51 + (cl.z * 0.27) + (Math.random() * 0.03 * cl.z); }
+            const x = cl.pctX * w, y = cl.pctY * h; 
+            cl.pufs.forEach(p => { 
+                const pX = x + p.dx, pY = y + p.dy; 
+
+                let rTop = Math.round(255 * (1 - atm.nVal) + 20 * atm.nVal);
+                let gTop = Math.round(255 * (1 - atm.nVal) + 30 * atm.nVal);
+                let bTop = Math.round(255 * (1 - atm.nVal) + 60 * atm.nVal); 
+
+                if(atm.twiVal > 0.1) {
+                    const colorBoost = cl.tower ? 1.3 : 1.15;
+                    rTop = Math.round(rTop * (1 - atm.twiVal) + atm.hor[0] * atm.twiVal * colorBoost);
+                    gTop = Math.round(gTop * (1 - atm.twiVal) + atm.hor[1] * atm.twiVal * 0.8);
+                    bTop = Math.round(bTop * (1 - atm.twiVal) + atm.hor[2] * atm.twiVal * 0.6);
+                }
+
+                let rBottom = Math.round(atm.mid[0] * 0.55 * (1 - atm.nVal) + 4 * atm.nVal);
+                let gBottom = Math.round(atm.mid[1] * 0.50 * (1 - atm.nVal) * 0.9 + 5 * atm.nVal);
+                let bBottom = Math.round(atm.mid[2] * 0.65 * (1 - atm.nVal) * 0.8 + 12 * atm.nVal);
+
+                if (atm.sunsVal > 0.1) {
+                    rBottom = Math.round(rBottom * (1 - atm.sunsVal) + 120 * atm.sunsVal);
+                    bBottom = Math.round(bBottom * (1 - atm.sunsVal) + 110 * atm.sunsVal);
+                }
+
+                let cg = ctx.createLinearGradient(pX, pY - p.r, pX, pY + p.r); cg.addColorStop(0, `rgba(${Math.min(255,rTop)},${Math.min(255,gTop)},${Math.min(255,bTop)},${cl.op})`); cg.addColorStop(1, `rgba(${Math.min(255,rBottom)},${Math.min(255,gBottom)},${Math.min(255,bBottom)},${cl.op})`);
+                ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(pX, pY, Math.max(0.1, p.r), 0, Math.PI*2); ctx.fill(); 
+            }); 
+        }); 
+        globalFogAlpha += (0.0 - globalFogAlpha) * 0.15; 
+        if (globalFogAlpha > 0.01) { ctx.save(); ctx.fillStyle = `rgba(${Math.round(atm.hor[0] * 0.5 + 127)}, ${Math.round(atm.hor[1] * 0.5 + 127)}, ${Math.round(atm.hor[2] * 0.5 + 127)}, ${globalFogAlpha})`; ctx.fillRect(0, 0, w, h); ctx.restore(); }
+        requestAnimationFrame(draw); 
+    } 
+    function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight; } 
+    window.addEventListener('resize', resize); resize(); init(); draw();
+
+
+        
+    </script>
+    
+</body> 
+</html>
+
