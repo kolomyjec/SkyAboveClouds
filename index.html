@@ -1,210 +1,375 @@
-<!DOCTYPE html> 
-<html lang="en"> 
-<head> 
-    <meta charset="UTF-8"> 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"> 
-    <title>SkyAboveCloudsAI</title> 
-    <style> 
-        * { margin: 0; padding: 0; box-sizing: border-box; } 
-        body, html { width: 100%; height: 100%; overflow: hidden; background: #000; display: flex; justify-content: center; align-items: center; } 
-        #canvasContainer { position: relative; width: 100vw; height: 33vw; max-height: 100vh; max-width: 177.78vh; background: #000; overflow: hidden; } 
-        canvas { width: 100%; height: 100%; display: block; } 
-    </style> 
-</head> 
-    
-<body> 
-    <div id="canvasContainer"> 
-        <canvas id="flightCanvas"></canvas> 
-    </div> 
-    <!-- Links directly to your external logic sheet -->
-    
-    <script>
-    
-    <!--  setup -->
-    const canvas = document.getElementById('flightCanvas'); 
-    const ctx = canvas.getContext('2d'); 
-    let time = 0.0, speed = 0.00008, shimOff = 0, txtOff = 0, globalFogAlpha = 0.0;
-    const clouds = [], stars = [], meteors = [];
-    let retroObject = null; 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aether-SkyAboveClouds</title>
+<meta name="description" content="Essential Elements · Aether — Sky Above Clouds. Real-time generative work by Dr. Bill Kolomyjec.">
+<script src="lib/ee-suite.js"></script>
+<!-- the artist's settings, if saved (see the Artist's settings section of the panel) -->
+<script src="artist/EssentialElement-Aether.artist.js" onerror="this.remove()"></script>
+</head>
+<body>
+<script>
+/* ==========================================================================
+   Essential Elements · Aether — Sky Above Clouds
+   (c) 2026 Dr. Bill Kolomyjec. All rights reserved.
+   After Georgia O'Keeffe's Sky Above Clouds IV (1965, Art Institute of Chicago).
+   O'Keeffe's flight from New York to the Southwest, made endless: from far above
+   a deck of clouds we fly on through the cycle of a day. Light plays off the
+   clouds from noon through sunset; at night the stars come out, meteors fall and
+   a satellite crosses; dawn warms the cloud tops again, and the flight goes on.
+   The cloud field runs from a crisp horizon, with O'Keeffe's pale band of sky
+   above it and distant clouds flattened into slivers, right up to the window,
+   and now and then the plane passes through a cloud.
 
-    function init() { 
-        clouds.length = 0; stars.length = 0; 
+   Standardized for the suite from the artist's draft skyAboveClouds.html
+   (2D canvas). The draft's 3:1 band is now the reference framing: the piece
+   fills any screen, with a landscape and a portrait framing in the panel.
+   The artist's settings are in artist/EssentialElement-Aether.artist.js.
+   Final, November 2026.
+   ========================================================================== */
+EE.init({
+    id: 'aether', file: 'EssentialElement-Aether', title: 'Aether-SkyAboveClouds',
+    element: 'Aether', name: 'Sky Above Clouds', subtitle: 'An endless flight above the clouds through the cycle of a day',
+    year: 2026, artist: 'Dr. Bill Kolomyjec',
+    accent: '#a9c8ff', ground: '#000000',
+    seed: 1,
+    params: [
+        { group: 'Flight', key: 'dayMinutes', label: 'Length of a day', min: 1, max: 30, step: 0.5, value: 3.5, unit: ' min' },
+        { group: 'Flight', key: 'startHour',  label: 'Starting hour',   min: 0, max: 24, step: 0.25, value: 12, unit: ' h', reload: true },
+        { group: 'Flight', key: 'airSpeed',   label: 'Air speed',       min: 0, max: 3, step: 0.05, value: 1.0, unit: '×' },
+        { group: 'Clouds', key: 'clouds',     label: 'Clouds',          min: 100, max: 800, step: 10, value: 380, reload: true },
+        { group: 'Clouds', key: 'towers',     label: 'Towering clouds', min: 0, max: 3, step: 0.1, value: 1.0, unit: '×', reload: true },
+        { group: 'Clouds', key: 'near',       label: 'Near clouds',     min: 0, max: 250, step: 5, value: 110, reload: true },
+        { group: 'Clouds', key: 'flyThrough', label: 'Flying through a cloud', min: 0, max: 3, step: 0.1, value: 1.0, unit: '×' },
+        { group: 'Clouds', key: 'shimmer',    label: 'Light on the cloud deck', min: 0, max: 2, step: 0.05, value: 1.0 },
+        { group: 'Night sky', key: 'stars',     label: 'Stars',     min: 0, max: 800, step: 10, value: 240, reload: true },
+        { group: 'Night sky', key: 'meteors',   label: 'Meteors',   min: 0, max: 3, step: 0.05, value: 1.0, unit: '×' },
+        { group: 'Night sky', key: 'satellite', label: 'Satellite', type: 'toggle', value: true },
+        { group: 'Sky', key: 'horizon', label: 'Horizon definition', min: 0, max: 2, step: 0.05, value: 1.0 },
+        { group: 'Framing', key: 'horLandscape',  label: 'Horizon · landscape',     min: 0.2, max: 0.8, step: 0.01, value: 0.51 },
+        { group: 'Framing', key: 'horPortrait',   label: 'Horizon · portrait',      min: 0.2, max: 0.8, step: 0.01, value: 0.45 },
+        { group: 'Framing', key: 'zoomLandscape', label: 'Cloud scale · landscape', min: 0.5, max: 3, step: 0.05, value: 1.0, unit: '×' },
+        { group: 'Framing', key: 'zoomPortrait',  label: 'Cloud scale · portrait',  min: 0.5, max: 4, step: 0.05, value: 2.2, unit: '×' },
+    ],
+    keys: [
+        { key: 'arrowright', label: '← →', desc: 'move through the day', action: () => { hourNudge += 1; } },
+        { key: 'arrowleft',  label: '',    desc: '', action: () => { hourNudge -= 1; } },
+        { key: 'arrowup',    label: '↑ ↓', desc: 'air speed', action: () => speedNudge(0.1) },
+        { key: 'arrowdown',  label: '',    desc: '', action: () => speedNudge(-0.1) },
+        { key: 'm',          label: 'M',   desc: 'a meteor', action: () => spawnMeteor(true) },
+        { key: 'c',          label: 'C',   desc: 'fly through a cloud', action: () => { if (!fly) startFly(); } },
+    ],
+    canvas: () => canvas,
+    resize: (w, h) => resize(w, h),
+    update: (dt, t) => update(dt, t),
+    render: () => render(),
+});
+const P = EE.p;
+const R = EE.random;          // seeded: the same seed always gives the same sky and cloud deck
+const RG = EE.rng(2);         // glints on the cloud deck
+const RM = EE.rng(3);         // meteors and the satellite's next pass
+const RF = EE.rng(4);         // flying through a cloud
 
-        // REVERSED & BROADER MILKY WAY: Flipped slope direction and widened dispersion footprint
-        for(let i = 0; i < 240; i++) { 
-            let rand = Math.random(), starSize, brightnessTier;
-            if (rand > 0.85) { starSize = 2.4 + Math.random() * 2.0; brightnessTier = 1.0; } 
-            else if (rand > 0.50) { starSize = 1.3 + Math.random() * 1.0; brightnessTier = 0.8; } 
-            else { starSize = 0.6 + Math.random() * 0.6; brightnessTier = 0.4; } 
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+EE.stage.appendChild(canvas);
 
-            // Trajectory flipped: Starts at 0.38 on the left and slopes downwards toward the right
-            let rawX = Math.random();
-            let centerLineY = 0.38 - (rawX * 0.3);
+// The draft ran once per screen frame at ~60 fps and was drawn at ~1920 px wide.
+// Rates below are per second (×60) and sizes are in draft pixels, scaled by U.
+const FPS0 = 60, REF_W = 1920;
 
-            // Broadened footprint: Dispersion width increased from 0.16 to 0.32 for a wider cosmic cluster
-            let dispersionY = (Math.random() - 0.5) * 0.32; 
+// ------------------------------------------------------------------ layout
+let W = 1, H = 1, dpr = 1;
+let horY = 0, deckH = 0, V = 1, OX = 0, U = 1, SU = 1;
+function resize(w, h) {
+    W = w; H = h;
+    dpr = (EE.exporting || EE.rendering) ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    layout();
+}
+function layout() {
+    const pt = EE.portraitness(W / H);
+    const zoom = EE.mix(P.zoomLandscape, P.zoomPortrait, pt);
+    horY = H * EE.mix(P.horLandscape, P.horPortrait, pt);
+    deckH = H - horY;
+    V = W * zoom;                 // the cloud deck's virtual width; we see its middle
+    OX = (V - W) / 2;
+    U = V / REF_W;                // draft pixels → screen pixels, for the clouds and the deck
+    SU = Math.max(W, H) / REF_W;  // the same for the night sky, which isn't zoomed
+}
+// the draft's vertical positions (fractions of its 3:1 band) mapped onto this screen
+const BAND_HOR = 0.51;
+const skyY  = f => f / BAND_HOR * horY;                              // 0 … 0.51 → top … horizon
+const deckY = f => horY + (f - BAND_HOR) / (1 - BAND_HOR) * deckH;   // 0.51 … 1 → horizon … bottom
 
-            let finalY = Math.random() > 0.30 ? centerLineY + dispersionY : Math.random() * 0.51;
-            if(finalY < 0) finalY = 0;
-            if(finalY > 0.51) finalY = 0.51;
+// ------------------------------------------------------------------ scene
+let time = (((P.startHour - 12) / 24) % 1 + 1) % 1;   // 0 = noon, 0.25 = sunset, 0.5 = midnight, 0.75 = sunrise
+let shimOff = 0, txtOff = 0, hourNudge = 0, speedMul = 1;
+const clouds = [], stars = [], meteors = [];
+let satellite = null;
+let fly = null;
+const flyGap = () => (35 + RF() * 70) / Math.max(0.05, P.flyThrough);
+let nextFly = 8 + RF() * 20;   // the first one comes early
+function startFly() {
+    const T = 3.5 + RF() * 3;
+    const blobs = [];
+    for (let i = 0; i < 9; i++) blobs.push({ y: 0.1 + RF() * 0.9, r: 0.45 + RF() * 0.7, x0: 1.25 + RF() * 0.6, sp: 1.6 + RF() * 0.9, k: 0.6 + RF() * 0.4 });
+    fly = { t: 0, T, depth: 0.75 + RF() * 0.25, blobs };
+}
 
-            stars.push({ x: rawX, y: finalY, s: starSize, p: Math.random() * 10, tier: brightnessTier, twinkleSpeed: 0.02 + Math.random() * 0.04 }); 
-        } 
+function speedNudge(d) {
+    speedMul = Math.max(0, Math.min(4, speedMul + d));
+    EE.toast('Air speed ' + (P.airSpeed * speedMul).toFixed(1) + '×');
+}
 
-        retroObject = {
-            pctX: -0.05, 
-            pctY: 0.05 + Math.random() * 0.12,
-            r: 1.8,
-            speed: 0.0004 
-        };
-
-        const totalClouds = 380;
-        for(let i = 0; i < totalClouds; i++) { 
-            const d = Math.pow(i / totalClouds, 1.2), sizeBonus = d > 0.90 ? 1.25 : 1.0;
-            let boost = (1.0 + (Math.random() * 0.15 * d)) * sizeBonus, r = (5.5 + (d * 30)) * boost, pufs = [];
-
-            const isTowering = (i % 12 === 0 && d > 0.3); 
-            if (isTowering) { r *= 1.4; } 
-
-            const n = isTowering ? 12 + Math.floor(Math.random() * 6) : 5 + Math.floor(Math.random() * 6); 
-            for(let j = 0; j < n; j++) { 
-                if (isTowering) {
-                    pufs.push({ dx: (Math.random() - 0.5) * r * 1.5, dy: -Math.abs(Math.random() - 0.3) * r * 2.8 - (j * (r * 0.18)), r: r * (0.55 + Math.random() * 0.55) });
-                } else {
-                    pufs.push({ dx: (Math.random()-0.5)*r*1.8, dy: -Math.abs(Math.random()-0.5)*r*2.5, r: r*(0.6+Math.random()*0.5) });
-                }
-            } 
-
-            const standardOp = d > 0.90 ? 0.18 + Math.random()*0.10 : 0.25 + (d * 0.55);
-            const continuousOp = isTowering ? Math.min(0.9, standardOp * 1.25) : standardOp;
-
-            clouds.push({ 
-                z: d, pctX: Math.random() * 2.8 - 0.6, pctY: d > 0.90 ? 0.72 + Math.random() * 0.06 : 0.51 + (d * 0.27) + (Math.random() * 0.03 * d), r: r, pufs: pufs, sp: (0.000075 + (d * 0.000825)) * 0.8, op: continuousOp, tower: isTowering
-            }); 
-        } 
-    } 
-    function getAtmosphere(t) { 
-        const cosT = Math.cos(t * Math.PI * 2), sinT = Math.sin(t * Math.PI * 2), day = Math.max(0, cosT), sunset = Math.max(0, sinT)*(1-day), sunrise = Math.max(0, -sinT)*(1-day), night = Math.max(0, -cosT)*(1-sunset)*(1-sunrise); 
-        return { 
-            top: [15*day + 45*sunset + 25*sunrise + 2*night, 35*day + 15*sunset + 30*sunrise + 2*night, 160*day + 95*sunset + 115*sunrise + 10*night], 
-            mid: [90*day + 195*sunset + 140*sunrise + 5*night, 135*day + 50*sunset + 85*sunrise + 8*night, 220*day + 110*sunset + 185*sunrise + 25*night], 
-            hor: [150*day + 255*sunset + 245*sunrise + 10*night, 190*day + 90*sunset + 155*sunrise + 15*night, 240*day + 40*sunset + 95*sunrise + 40*night], 
-            nVal: night, twiVal: Math.max(sunset, sunrise), sunsVal: sunset, sunrVal: sunrise
-        }; 
+function init() {
+    // Milky Way: a broad band sloping down to the right, plus a scatter of field stars
+    for (let i = 0; i < P.stars; i++) {
+        const rand = R();
+        let size, tier;
+        if (rand > 0.85)      { size = 2.4 + R() * 2.0; tier = 1.0; }
+        else if (rand > 0.50) { size = 1.3 + R() * 1.0; tier = 0.8; }
+        else                  { size = 0.6 + R() * 0.6; tier = 0.4; }
+        const x = R();
+        const centre = 0.38 - x * 0.3;
+        const spread = (R() - 0.5) * 0.32;
+        let y = R() > 0.30 ? centre + spread : R() * BAND_HOR;
+        y = Math.max(0, Math.min(BAND_HOR, y));
+        stars.push({ x, y, s: size, p: R() * 10, tier, tw: 0.02 + R() * 0.04 });
     }
-    
-    <!-- render -->
-        
-    function draw() { 
-        const w = canvas.width, h = canvas.height, horY = h * 0.51; 
-        time = (time + speed) % 1.0; shimOff += 0.04; txtOff += 0.09; 
-        const atm = getAtmosphere(time); 
 
-        let g = ctx.createLinearGradient(0, 0, 0, horY); 
-        // FIXED: Fully mapped out array components, [1], and [2] to prevent NaN color parsing errors
-        g.addColorStop(0, `rgb(${Math.round(atm.top[0])},${Math.round(atm.top[1])},${Math.round(atm.top[2])})`); 
-        g.addColorStop(0.65, `rgb(${Math.round(atm.mid[0])},${Math.round(atm.mid[1])},${Math.round(atm.mid[2])})`); 
-        g.addColorStop(1, `rgb(${Math.round(atm.hor[0])},${Math.round(atm.hor[1])},${Math.round(atm.hor[2])})`); 
-        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); 
+    satellite = { x: -0.05, y: 0.05 + R() * 0.12, r: 1.8, sp: 0.0004 };
 
-        if(atm.nVal > 0.05) { 
-            stars.forEach(s => { 
-                s.p += s.twinkleSpeed; 
-                const alphaFactor = s.tier === 1.0 ? 0.6 + Math.abs(Math.sin(s.p)) * 0.4 : 0.4 + Math.abs(Math.sin(s.p)) * 0.4;
-                ctx.fillStyle = `rgba(255,255,255,${atm.nVal * s.tier * alphaFactor * 1.3})`; 
-                ctx.fillRect(s.x * w, s.y * h, s.s, s.s); 
-            }); 
+    const n = P.clouds, towerEvery = P.towers > 0 ? Math.max(1, Math.round(12 / P.towers)) : Infinity;
+    for (let i = 0; i < n; i++) {
+        const d = Math.pow(i / n, 1.2), sizeBonus = d > 0.90 ? 1.25 : 1.0;
+        const boost = (1.0 + R() * 0.15 * d) * sizeBonus;
+        let r = (5.5 + d * 30) * boost;
+        const tower = i % towerEvery === 0 && d > 0.3;
+        if (tower) r *= 1.4;
+        const np = tower ? 12 + Math.floor(R() * 6) : 5 + Math.floor(R() * 6);
+        const pufs = [];
+        for (let j = 0; j < np; j++) {
+            if (tower) pufs.push({ dx: (R() - 0.5) * r * 1.5, dy: -Math.abs(R() - 0.3) * r * 2.8 - j * r * 0.18, r: r * (0.55 + R() * 0.55) });
+            else       pufs.push({ dx: (R() - 0.5) * r * 1.8, dy: -Math.abs(R() - 0.5) * r * 2.5,               r: r * (0.6 + R() * 0.5) });
+        }
+        const op0 = d > 0.90 ? 0.18 + R() * 0.10 : 0.25 + d * 0.55;
+        clouds.push({
+            z: d, x: R() * 2.8 - 0.6, y: rowY(d), r, pufs,
+            sp: (0.000075 + d * 0.000825) * 0.8,
+            op: tower ? Math.min(0.9, op0 * 1.25) : op0, tower,
+        });
+    }
+    // the near layer: from the draft's front row down past the bottom of the window,
+    // growing and speeding up as they come closer, so the deck meets the plane
+    for (let i = 0; i < P.near; i++) {
+        const dn = Math.pow(i / Math.max(1, P.near), 0.9);
+        const r = (36 + dn * 95) * (0.85 + R() * 0.3);
+        const np = 6 + Math.floor(R() * 6);
+        const pufs = [];
+        for (let j = 0; j < np; j++)
+            pufs.push({ dx: (R() - 0.5) * r * 2.2, dy: -Math.abs(R() - 0.5) * r * 1.8, r: r * (0.55 + R() * 0.5) });
+        clouds.push({
+            z: 1 + dn, dn, near: true, x: R() * 2.8 - 0.6, y: rowNear(dn), r, pufs,
+            sp: (0.0009 + dn * 0.0015) * 0.8,
+            op: 0.5 + dn * 0.3 + R() * 0.1, tower: false,
+        });
+    }
+    clouds.sort((a, b) => a.z - b.z);   // far to near
+}
+// near rows: 0.78 (the draft's front row) to well below the window's bottom edge
+function rowNear(dn) { return 0.78 + dn * 0.36 + R() * 0.03; }
+// a cloud's row on the deck: far clouds sit on the horizon, near ones lower down
+function rowY(d) { return d > 0.90 ? 0.72 + R() * 0.06 : BAND_HOR + d * 0.27 + R() * 0.03 * d; }
 
-            if(retroObject) {
-                retroObject.pctX += retroObject.speed;
-                if(retroObject.pctX > 1.05) {
-                    retroObject.pctX = -0.05;
-                    retroObject.pctY = 0.05 + Math.random() * 0.12;
-                }
-                ctx.fillStyle = `rgba(220, 240, 255, ${atm.nVal * 0.95})`;
-                ctx.beginPath();
-                ctx.arc(retroObject.pctX * w, retroObject.pctY * h, retroObject.r, 0, Math.PI * 2);
-                ctx.fill();
-            }
+// colours of sky and light through the day (sRGB 0–255)
+function getAtmosphere(t) {
+    const cosT = Math.cos(t * Math.PI * 2), sinT = Math.sin(t * Math.PI * 2);
+    const day = Math.max(0, cosT), sunset = Math.max(0, sinT) * (1 - day), sunrise = Math.max(0, -sinT) * (1 - day);
+    const night = Math.max(0, -cosT) * (1 - sunset) * (1 - sunrise);
+    return {
+        top: [15 * day + 45 * sunset + 25 * sunrise + 2 * night,   35 * day + 15 * sunset + 30 * sunrise + 2 * night,  160 * day + 95 * sunset + 115 * sunrise + 10 * night],
+        mid: [90 * day + 195 * sunset + 140 * sunrise + 5 * night, 135 * day + 50 * sunset + 85 * sunrise + 8 * night, 220 * day + 110 * sunset + 185 * sunrise + 25 * night],
+        hor: [150 * day + 255 * sunset + 245 * sunrise + 10 * night, 190 * day + 90 * sunset + 155 * sunrise + 15 * night, 240 * day + 40 * sunset + 95 * sunrise + 40 * night],
+        nVal: night, twiVal: Math.max(sunset, sunrise), sunsVal: sunset, sunrVal: sunrise,
+    };
+}
 
-            if (Math.random() < 0.012 && meteors.length < 2) { 
-                const isLongTail = Math.random() > 0.5;
-                meteors.push({ 
-                    x: Math.random()*w, y: Math.random()*horY*0.4, 
-                    dx: -6-Math.random()*8, dy: 1.2+Math.random()*2, 
-                    l: isLongTail ? 45 + Math.random()*35 : 15 + Math.random()*15, 
-                    v: 1.0, long: isLongTail 
-                }); 
-            }
-            meteors.forEach((m, i) => {
-                m.x += m.dx; m.y += m.dy; m.v -= 0.025; if (m.v <= 0 || m.x < -150 || m.y > horY) { meteors.splice(i, 1); return; }
-                ctx.strokeStyle = `rgba(240,250,255,${Math.min(1.0, m.v * atm.nVal * 1.6)})`; 
-                ctx.lineWidth = m.long ? 2.0 : 1.8; 
-                ctx.beginPath(); 
-                ctx.moveTo(m.x, m.y); 
-                const tailMultiplier = m.long ? 3.8 : 1.8;
-                ctx.lineTo(m.x - m.dx * tailMultiplier, m.y - m.dy * tailMultiplier); 
-                ctx.stroke();
-            });
-        } 
+function spawnMeteor(force) {
+    if (!force && meteors.length >= 2) return;
+    const long = RM() > 0.5;
+    meteors.push({
+        x: RM() * W, y: RM() * horY * 0.4,
+        dx: -6 - RM() * 8, dy: 1.2 + RM() * 2,
+        l: long, v: 1.0, forced: !!force,
+    });
+}
 
-        const sH = h - horY; 
-        for (let i = 0; i < 45; i++) { 
-            const n = i / 45, rY = horY + n * sH, rH = (sH/45) + 1, b = n * 0.8; 
-            let r = Math.round(atm.hor[0] * (1-b) + atm.mid[0] * b * 0.15), gr = Math.round(atm.hor[1] * (1-b) + atm.mid[1] * b * 0.15), bC = Math.round(atm.hor[2] * (1-b) + atm.mid[2] * b * 0.25); 
-            ctx.fillStyle = `rgb(${r},${gr},${bC})`; ctx.beginPath(); ctx.moveTo(-50, rY + rH); ctx.lineTo(-50, rY); 
-            const stp = w / 24;
-            for(let x = -50; x <= w + 150; x += stp) { const f = (x + txtOff * (0.2 + n * 0.8)) / (12 + n * 70); ctx.lineTo(x, rY + Math.sin(f) * 2.5 * n); } 
-            ctx.lineTo(w + 50, rY + rH); ctx.closePath(); ctx.fill(); 
-            if (Math.random() > 0.25 && Math.sin(rY * 0.3 + shimOff * 2.5) > 0.5) {
-                const glowStrength = 0.35 * n * (1 - atm.nVal); ctx.fillStyle = `rgba(${Math.round(atm.hor[0])}, ${Math.round(atm.hor[1])}, ${Math.round(atm.hor[2])}, ${glowStrength})`; ctx.fillRect(Math.random() * w, rY, (15 + Math.random() * 65) * (0.2 + n * 1.8), 1.5);
-            }
-        } 
-        ctx.strokeStyle = `rgb(${Math.round(atm.hor[0])},${Math.round(atm.hor[1])},${Math.round(atm.hor[2])})`; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(0, horY); ctx.lineTo(w, horY); ctx.stroke(); ctx.globalAlpha = 1.0; 
+// ------------------------------------------------------------------ update
+let atm = getAtmosphere(time);
+function update(dt) {
+    const f = dt * FPS0;   // draft frames elapsed
+    // the day: its length is a setting; ← → shift it an hour at a time, eased
+    let dTime = dt / (P.dayMinutes * 60);
+    if (hourNudge) { const step = Math.sign(hourNudge) * Math.min(Math.abs(hourNudge), dt * 4); hourNudge -= step; dTime += step / 24; }
+    time = ((time + dTime) % 1 + 1) % 1;
+    atm = getAtmosphere(time);
+    const air = P.airSpeed * speedMul;
+    shimOff += 0.04 * f * air; txtOff += 0.09 * f * air;
 
-        clouds.sort((a, b) => a.z - b.z); 
-        clouds.forEach(cl => { 
-            cl.pctX -= cl.sp; 
-            if (cl.pctX < -0.6) { cl.pctX = 2.2; cl.pctY = cl.z > 0.90 ? 0.72 + Math.random() * 0.06 : 0.51 + (cl.z * 0.27) + (Math.random() * 0.03 * cl.z); }
-            const x = cl.pctX * w, y = cl.pctY * h; 
-            cl.pufs.forEach(p => { 
-                const pX = x + p.dx, pY = y + p.dy; 
+    for (const s of stars) s.p += s.tw * f;
 
-                let rTop = Math.round(255 * (1 - atm.nVal) + 20 * atm.nVal);
-                let gTop = Math.round(255 * (1 - atm.nVal) + 30 * atm.nVal);
-                let bTop = Math.round(255 * (1 - atm.nVal) + 60 * atm.nVal); 
+    if (satellite) {
+        satellite.x += satellite.sp * f;
+        if (satellite.x > 1.05) { satellite.x = -0.05; satellite.y = 0.05 + RM() * 0.12; }
+    }
 
-                if(atm.twiVal > 0.1) {
-                    const colorBoost = cl.tower ? 1.3 : 1.15;
-                    rTop = Math.round(rTop * (1 - atm.twiVal) + atm.hor[0] * atm.twiVal * colorBoost);
-                    gTop = Math.round(gTop * (1 - atm.twiVal) + atm.hor[1] * atm.twiVal * 0.8);
-                    bTop = Math.round(bTop * (1 - atm.twiVal) + atm.hor[2] * atm.twiVal * 0.6);
-                }
+    // meteors, at night only (the draft's 1.2% a frame)
+    if (atm.nVal > 0.05 && RM() < 1 - Math.pow(1 - 0.012 * P.meteors, f)) spawnMeteor(false);
+    for (let i = meteors.length - 1; i >= 0; i--) {
+        const m = meteors[i];
+        m.x += m.dx * f * SU; m.y += m.dy * f * SU; m.v -= 0.025 * f;
+        if (m.v <= 0 || m.x < -150 * SU || m.y > horY) meteors.splice(i, 1);
+    }
 
-                let rBottom = Math.round(atm.mid[0] * 0.55 * (1 - atm.nVal) + 4 * atm.nVal);
-                let gBottom = Math.round(atm.mid[1] * 0.50 * (1 - atm.nVal) * 0.9 + 5 * atm.nVal);
-                let bBottom = Math.round(atm.mid[2] * 0.65 * (1 - atm.nVal) * 0.8 + 12 * atm.nVal);
+    for (const cl of clouds) {
+        cl.x -= cl.sp * f * air;
+        if (cl.x < -0.6) { cl.x = 2.2; cl.y = cl.near ? rowNear(cl.dn) : rowY(cl.z); }
+    }
 
-                if (atm.sunsVal > 0.1) {
-                    rBottom = Math.round(rBottom * (1 - atm.sunsVal) + 120 * atm.sunsVal);
-                    bBottom = Math.round(bBottom * (1 - atm.sunsVal) + 110 * atm.sunsVal);
-                }
+    // now and then the plane passes through a cloud
+    if (fly) {
+        fly.t += dt * Math.max(0.3, air);
+        if (fly.t >= fly.T) { fly = null; nextFly = flyGap(); }
+    } else if (P.flyThrough > 0) {
+        nextFly -= dt * Math.max(0.3, air);
+        if (nextFly <= 0) startFly();
+    }
+}
 
-                let cg = ctx.createLinearGradient(pX, pY - p.r, pX, pY + p.r); cg.addColorStop(0, `rgba(${Math.min(255,rTop)},${Math.min(255,gTop)},${Math.min(255,bTop)},${cl.op})`); cg.addColorStop(1, `rgba(${Math.min(255,rBottom)},${Math.min(255,gBottom)},${Math.min(255,bBottom)},${cl.op})`);
-                ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(pX, pY, Math.max(0.1, p.r), 0, Math.PI*2); ctx.fill(); 
-            }); 
-        }); 
-        globalFogAlpha += (0.0 - globalFogAlpha) * 0.15; 
-        if (globalFogAlpha > 0.01) { ctx.save(); ctx.fillStyle = `rgba(${Math.round(atm.hor[0] * 0.5 + 127)}, ${Math.round(atm.hor[1] * 0.5 + 127)}, ${Math.round(atm.hor[2] * 0.5 + 127)}, ${globalFogAlpha})`; ctx.fillRect(0, 0, w, h); ctx.restore(); }
-        requestAnimationFrame(draw); 
-    } 
-    function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight; } 
-    window.addEventListener('resize', resize); resize(); init(); draw();
+// ------------------------------------------------------------------ render
+const rgb  = (r, g, b) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+const rgba = (r, g, b, a) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 
+function render() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const a = atm;
 
-        
-    </script>
-    
-</body> 
+    // sky
+    const g = ctx.createLinearGradient(0, 0, 0, horY);
+    const hd = P.horizon;
+    // O'Keeffe's pale band: the last stretch of sky above the horizon lifts toward white (less so at night)
+    const lift = Math.min(0.6, 0.32 * hd * (1 - a.nVal * 0.8));
+    const glow = a.hor.map(c => c + (255 - c) * lift);
+    g.addColorStop(0, rgb(...a.top)); g.addColorStop(0.65, rgb(...a.mid));
+    g.addColorStop(Math.max(0.66, 1 - 0.12 * Math.min(1, hd)), rgb(...a.hor)); g.addColorStop(1, rgb(...glow));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    // night sky
+    if (a.nVal > 0.05) {
+        for (const s of stars) {
+            const tw = s.tier === 1.0 ? 0.6 + Math.abs(Math.sin(s.p)) * 0.4 : 0.4 + Math.abs(Math.sin(s.p)) * 0.4;
+            ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a.nVal * s.tier * tw * 1.3)})`;
+            const sz = Math.max(1, s.s * SU);
+            ctx.fillRect(s.x * W, skyY(s.y), sz, sz);
+        }
+        if (satellite && P.satellite) {
+            ctx.fillStyle = `rgba(220,240,255,${a.nVal * 0.95})`;
+            ctx.beginPath(); ctx.arc(satellite.x * W, skyY(satellite.y), Math.max(1, satellite.r * SU), 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    for (const m of meteors) {
+        const alpha = Math.min(1.0, m.v * Math.max(a.nVal, m.forced ? 0.6 : 0) * 1.6);
+        if (alpha <= 0) continue;
+        ctx.strokeStyle = `rgba(240,250,255,${alpha})`;
+        ctx.lineWidth = (m.l ? 2.0 : 1.8) * SU;
+        const tail = m.l ? 3.8 : 1.8;
+        ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.dx * tail * SU, m.y - m.dy * tail * SU); ctx.stroke();
+    }
+
+    // the cloud deck below the horizon: 45 bands of slowly rolling texture, with glints of light
+    const NB = 45;
+    for (let i = 0; i < NB; i++) {
+        const n = i / NB, rY = horY + n * deckH, rH = deckH / NB + 1, b = n * 0.8;
+        const dk = 1 - 0.16 * hd * Math.exp(-n * 6);   // deepest right at the horizon, fading within the first few bands
+        ctx.fillStyle = rgb((a.hor[0] * (1 - b) + a.mid[0] * b * 0.15) * dk, (a.hor[1] * (1 - b) + a.mid[1] * b * 0.15) * dk, (a.hor[2] * (1 - b) + a.mid[2] * b * 0.25) * dk);
+        ctx.beginPath(); ctx.moveTo(-50, rY + rH); ctx.lineTo(-50, rY);
+        const stp = W / 24;
+        for (let x = -50; x <= W + 150; x += stp) {
+            const fx = ((x + OX) / U + txtOff * (0.2 + n * 0.8)) / (12 + n * 70);
+            ctx.lineTo(x, rY + Math.sin(fx) * 2.5 * n * U);
+        }
+        ctx.lineTo(W + 50, rY + rH); ctx.closePath(); ctx.fill();
+        if (RG() > 0.25 && Math.sin(deckBandPhase(rY) + shimOff * 2.5) > 0.5) {
+            const glow = 0.35 * n * (1 - a.nVal) * P.shimmer;
+            ctx.fillStyle = rgba(a.hor[0], a.hor[1], a.hor[2], Math.min(1, glow));
+            ctx.fillRect(RG() * W, rY, (15 + RG() * 65) * (0.2 + n * 1.8) * U, 1.5 * U);
+        }
+    }
+    ctx.strokeStyle = rgb(...glow); ctx.lineWidth = Math.max(1, 1.2 * SU); ctx.globalAlpha = Math.min(1, 0.5 + 0.35 * hd);
+    ctx.beginPath(); ctx.moveTo(0, horY); ctx.lineTo(W, horY); ctx.stroke(); ctx.globalAlpha = 1.0;
+
+    // the clouds, far to near: lit tops, shaded undersides; at dusk and dawn the tops take the horizon's colour
+    let rTop = 255 * (1 - a.nVal) + 20 * a.nVal, gTop = 255 * (1 - a.nVal) + 30 * a.nVal, bTop = 255 * (1 - a.nVal) + 60 * a.nVal;
+    let rBot = a.mid[0] * 0.55 * (1 - a.nVal) + 4 * a.nVal;
+    const gBot = a.mid[1] * 0.50 * (1 - a.nVal) * 0.9 + 5 * a.nVal;
+    let bBot = a.mid[2] * 0.65 * (1 - a.nVal) * 0.8 + 12 * a.nVal;
+    if (a.sunsVal > 0.1) { rBot = rBot * (1 - a.sunsVal) + 120 * a.sunsVal; bBot = bBot * (1 - a.sunsVal) + 110 * a.sunsVal; }
+    const bottom = `${Math.round(Math.min(255, rBot))},${Math.round(Math.min(255, gBot))},${Math.round(Math.min(255, bBot))}`;
+    const topOf = tower => {
+        if (a.twiVal <= 0.1) return `${Math.round(rTop)},${Math.round(gTop)},${Math.round(bTop)}`;
+        const boost = tower ? 1.3 : 1.15;
+        return `${Math.round(Math.min(255, rTop * (1 - a.twiVal) + a.hor[0] * a.twiVal * boost))},` +
+               `${Math.round(Math.min(255, gTop * (1 - a.twiVal) + a.hor[1] * a.twiVal * 0.8))},` +
+               `${Math.round(Math.min(255, bTop * (1 - a.twiVal) + a.hor[2] * a.twiVal * 0.6))}`;
+    };
+    const topTower = topOf(true), topPlain = topOf(false);
+    lastTop = topPlain;
+    { const t = topPlain.split(',').map(Number), q = bottom.split(',').map(Number);   // inside the cloud: mostly its lit colour
+      lastMid = t.map((v, i) => Math.round(v * 0.7 + q[i] * 0.3)).join(','); }
+    for (const cl of clouds) {
+        const x = cl.x * V - OX, y = deckY(cl.y);
+        const reach = cl.r * 3 * U;
+        if (x < -reach || x > W + reach) continue;
+        const top = cl.tower ? topTower : topPlain;
+        // seen from above at a low angle, distant clouds foreshorten: the farther, the flatter
+        const sq = cl.near ? 1 : EE.mix(1, Math.min(1, 0.28 + 0.9 * cl.z), Math.min(1, hd));
+        for (const p of cl.pufs) {
+            const pX = x + p.dx * U, pY = y + p.dy * U * sq, pr = Math.max(0.1, p.r * U), ry = Math.max(0.1, pr * sq);
+            const cg = ctx.createLinearGradient(pX, pY - ry, pX, pY + ry);
+            cg.addColorStop(0, `rgba(${top},${cl.op})`); cg.addColorStop(1, `rgba(${bottom},${cl.op})`);
+            ctx.fillStyle = cg; ctx.beginPath(); ctx.ellipse(pX, pY, pr, ry, 0, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    renderFly();
+}
+// flying through a cloud: soft banks of the cloud's own colours sweep across the window,
+// thickening at the middle of the passage, but always see-through
+let lastTop = '255,255,255', lastMid = '220,225,235';
+function renderFly() {
+    if (!fly) return;
+    const u = fly.t / fly.T, env = Math.pow(Math.sin(Math.PI * u), 1.6) * fly.depth;
+    const M = Math.max(W, H);
+    for (const b of fly.blobs) {
+        const x = (b.x0 - u * b.sp) * W, y = b.y * H, r = b.r * M;
+        const col = b.y < 0.55 ? lastTop : lastMid;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(${col},${0.5 * env * b.k})`);
+        g.addColorStop(0.6, `rgba(${col},${0.25 * env * b.k})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const v = ctx.createLinearGradient(0, 0, 0, H);
+    v.addColorStop(0, `rgba(${lastTop},${0.32 * env * env})`); v.addColorStop(1, `rgba(${lastMid},${0.26 * env * env})`);
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+// the draft keyed its glints to the band's pixel row; keep that pattern independent of screen size
+function deckBandPhase(rY) { return ((rY - horY) / deckH) * (0.49 * 640) * 0.3; }
+
+init();
+EE.start();
+</script>
+</body>
 </html>
-
