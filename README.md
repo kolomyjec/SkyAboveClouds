@@ -1,23 +1,10 @@
-The Concept
+Sky Above Clouds is the Aether work in Essential Elements. To the ancients, aether was the fifth element: the pure, bright upper air beyond the weather, the stuff of the heavens. The work goes looking for it where most of us now meet it, through the window of an airliner, above the clouds.
 
-Georgia O’Keeffe’s Sky Above Clouds series captured the sublime, overwhelming vastness of the heavens—a perspective shifting from the observer on the ground to the explorer among the clouds. In SkyAboveCloudsAI, I sought to translate that painterly obsession into the medium of procedural code.
+Its starting point is Georgia O’Keeffe’s Sky Above Clouds IV, an oil on canvas eight feet high and twenty-four feet wide that hangs above a grand staircase at the Art Institute of Chicago. O’Keeffe painted it in the summer of 1965, at 77, in her garage at Ghost Ranch; it is the largest painting she ever made. It came out of the views from airplane windows on her journeys around the world, and it returns to a motif she had found on an earlier flight, a sky dotted with “little oval white clouds, all more or less alike,” stretching away to a level horizon.
 
-Where O’Keeffe used oil on canvas to immortalize a singular, infinite expansion, this project utilizes algorithms to render that expansion perpetual. It is a dialogue between the organic, ephemeral nature of weather and the rigid, mathematical nature of computation.
+The work keeps O’Keeffe’s view and sets it moving. Her clouds become hundreds of soft forms drifting past the window, each lit from above and shaded beneath, the nearest full and close, the farthest foreshortened into slivers that pack down onto a crisp horizon beneath a pale band of sky. Then it adds what a painting cannot: time. O’Keeffe made the flight from New York to the Southwest; here the flight never arrives. A full day passes every seven and a half minutes. The noon field is white and blue; sunset sets it alight in orange and violet; at night the clouds go dark under a Milky Way, with the odd meteor and a satellite crossing steadily overhead, a reminder that our sky is now also a place of machines; dawn warms the cloud tops again. Now and then the plane passes through a cloud, and the window briefly fills with mist.
 
-The Algorithmic Brush
+Everything is generated as it is seen, from a numerical seed: the cloud field, the stars, the order of events. The day’s colours come from a continuous function, not from a recording, and the flight never loops. Shown in gallery mode, the work is meant as a meditative installation, flying on indefinitely. In interactive mode a visitor can move through the hours, change the air speed, or send a meteor across the sky.
 
-This work is not a pre-rendered video, but a living system. Every cloud, star, and shift in atmospheric light is generated in real-time. The "brushstrokes" are variable functions:
-
-Procedural Clouds: Mimicking the organic drift of high-altitude formations, each cloud is born, traverses the digital viewport, and dissolves, only to be recreated.
-
-Temporal Cycles: The color palette is calculated through a continuous function, transitioning through the deep blues of night, the vibrant golds of sunrise, and the harsh clarity of noon, mirroring the Earth’s rotation.
-
-The Infinite Horizon: The project is designed to be an infinite loop, an algorithmic echo of the never-ending horizon that defined O'Keeffe's later works.
-
-The Experience
-
-SkyAboveCloudsAI is intended as a meditative installation. By stripping away the foreground and focusing entirely on the interplay of light and atmosphere, the viewer is invited to contemplate the same sense of distance and serenity found in the original works.
-
-The integration of the "retro" element and star fields acknowledges the digital nature of the piece—reminding us that while we look up to see the natural sky, we are increasingly viewing the world through the "window" of the screen. This project asks: can the binary and the procedural truly capture the essence of the sublime?
-
-It is an attempt to find the quiet, painterly soul within the code.
+Sources: Sky above Clouds IV, Art Institute of Chicago (painted summer 1965, at 77, in Abiquiu; views from airplane windows) · Sky Above Clouds IV, Georgia O’Keeffe Museum, Access O’Keeffe (96 × 288 inches; Art Institute of Chicago) · Sky with Flat White Cloud, National Gallery of Art (“little oval white clouds”; Sky Above Clouds IV as the series’ final, monumental painting) · How John Deere and Eero Saarinen Inspired Georgia O’Keeffe’s Largest Painting, Hyperallergic (largest of her career; painted in the Ghost Ranch garage; hangs above a grand staircase) · Sky Above Clouds, Wikipedia (series inspired by air travel)
+<img width="468" height="542" alt="image" src="https://github.com/user-attachments/assets/4f5ff750-4e52-48dc-85dc-6c265a594d38" />
